@@ -44,6 +44,24 @@ class Settings(BaseSettings):
     resolved_issue_max_confidence: float = 0.30
     same_place_min_similarity: float = 0.60
 
+    # ---------------------------------------------------------------- live monitoring
+    # "CCTV mode" uses two models: a cheap screener on every sampled frame and an
+    # expensive grader only on the frames the screener flags. Both are named by env
+    # var (and can point at another provider through DAMAGE_API_BASE_URL later), and
+    # the key never leaves the server.
+    damage_api_key: str = ""          # falls back to anthropic_api_key
+    damage_api_base_url: str = ""     # blank = Anthropic's own endpoint
+    screener_model: str = "claude-haiku-5-5"
+    grader_model: str = "claude-sonnet-5-5"
+    damage_daily_limit: int = 400
+    screener_max_px: int = 512        # frames are tiny: fewer tokens, lower cost
+    grader_max_px: int = 1092
+    frame_cache_seconds: int = 600    # identical frame inside this window = no API call
+    grader_min_gap_seconds: int = 60  # at most one grade per monitor per minute
+    monitor_tick_seconds: int = 5     # how often the alert scheduler wakes up
+    enable_monitor_scheduler: bool = True
+    demo_clock_speed: float = 43200.0  # a 30-day month in about a minute
+
     enable_scheduler: bool = True
     recompute_interval_seconds: int = 3600
     # Vercel Cron calls GET /api/cron/recompute with "Authorization: Bearer <CRON_SECRET>"
@@ -54,6 +72,11 @@ class Settings(BaseSettings):
     @property
     def serverless(self) -> bool:
         return bool(os.environ.get("VERCEL"))
+
+    @property
+    def damage_key(self) -> str:
+        """The key the two damage models use — its own, or the shared Claude one."""
+        return (self.damage_api_key or self.anthropic_api_key).strip()
 
     @property
     def cors_list(self) -> list[str]:

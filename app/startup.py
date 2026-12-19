@@ -14,7 +14,7 @@ from .db import service
 
 log = logging.getLogger("civiclens.startup")
 
-BUCKETS = ("report-images", "resolution-images")
+BUCKETS = ("report-images", "resolution-images", "monitor-images")
 
 
 def ensure_buckets() -> None:

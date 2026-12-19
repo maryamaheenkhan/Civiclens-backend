@@ -9,6 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from .config import settings
 from .routes.api import router as api_router
+from .routes.monitoring import router as monitoring_router
 from .startup import bootstrap
 
 logging.basicConfig(
@@ -47,9 +48,14 @@ async def lifespan(app: FastAPI):
         await asyncio.to_thread(load_model)
 
     # serverless functions freeze between requests; Vercel Cron drives the recompute there
-    task = None
+    tasks: list[asyncio.Task] = []
     if settings.enable_scheduler and not settings.serverless:
-        task = asyncio.create_task(_severity_loop())
+        tasks.append(asyncio.create_task(_severity_loop()))
+    if settings.enable_monitor_scheduler and not settings.serverless:
+        # sends the monitoring alerts and reminders on the (possibly sped-up) demo clock
+        from .monitoring.scheduler import scheduler_loop
+
+        tasks.append(asyncio.create_task(scheduler_loop()))
     from . import claude_vision
 
     v = claude_vision.status()
@@ -58,10 +64,18 @@ async def lifespan(app: FastAPI):
         (f"Claude {v['model']} ({'CLIP fallback' if clip_available() else 'no CLIP'}, "
          f"{v['daily_limit']} calls/day)") if v["engine"] == "claude" else "CLIP only",
     )
+    from .monitoring import damage_ai
+
+    d = damage_ai.status()
+    log.info(
+        "CivicLens monitoring — damage AI: %s",
+        (f"screener {d['screener_model']} + grader {d['grader_model']} "
+         f"({d['daily_limit']} calls/day)") if d["engine"] != "off" else "off (no key set)",
+    )
     try:
         yield
     finally:
-        if task:
+        for task in tasks:
             task.cancel()
 
 
@@ -77,6 +91,7 @@ app.add_middleware(
 )
 
 app.include_router(api_router)
+app.include_router(monitoring_router)
 
 
 @app.get("/")

@@ -76,12 +76,19 @@ def _get_client():
     return _client
 
 
-def _image_block(img: Image.Image) -> dict:
-    """Shrink to ~1092 px on the long side (Claude's sweet spot, fewer tokens) and send as JPEG."""
+def image_block(img: Image.Image, max_px: int = 1092, quality: int = 85) -> dict:
+    """Shrink the photo and wrap it as an API image block.
+
+    1092 px on the long side is Claude's sweet spot: any bigger and we pay for
+    tokens the model does not use. CCTV frames go much smaller still (512 px),
+    which is why the size is a parameter.
+    """
     img = img.copy()
-    img.thumbnail((1092, 1092))
+    if img.mode != "RGB":
+        img = img.convert("RGB")
+    img.thumbnail((max_px, max_px))
     buf = io.BytesIO()
-    img.save(buf, format="JPEG", quality=85)
+    img.save(buf, format="JPEG", quality=quality)
     return {
         "type": "image",
         "source": {
@@ -90,6 +97,10 @@ def _image_block(img: Image.Image) -> dict:
             "data": base64.standard_b64encode(buf.getvalue()).decode("ascii"),
         },
     }
+
+
+def _image_block(img: Image.Image) -> dict:
+    return image_block(img)
 
 
 def _ask(content: list[dict], schema: dict) -> dict | None:
